@@ -1,0 +1,15 @@
+{
+  "name": "cpp-academy",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Corso completo e interattivo di C++ in italiano, da zero a esperto, a lezioni da 20 minuti.",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "check": "node tools/build.mjs --check",
+    "test": "node tools/test-content.mjs",
+    "serve": "python -m http.server 8765",
+    "all": "node tools/build.mjs && node tools/test-content.mjs"
+  },
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  contenuti:
+    name: Build e verifica di tutte le lezioni
+    runs-on: ubuntu-latest
+    container: gcc:15          # GCC 15: C++23 completo (print, generator, flat_map, ranges)
+    steps:
+      - name: Installa Node.js
+        run: apt-get update && apt-get install -y --no-install-recommends nodejs
+      - uses: actions/checkout@v4
+      - name: Build dei corsi (Markdown -> JS)
+        run: node tools/build.mjs
+      - name: I file generati sono aggiornati
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git diff --exit-code -- js/catalog.js js/content || (echo "Esegui 'npm run build' e committa i file generati" && exit 1)
+      - name: Compila ed esegue ogni esempio e ogni soluzione
+        run: node tools/test-content.mjs

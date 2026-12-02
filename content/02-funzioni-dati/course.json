@@ -1,0 +1,11 @@
+{
+  "id": "c2", "title": "Funzioni e dati", "icon": "🧩", "level": "Base",
+  "desc": "Spezzare i problemi in funzioni riutilizzabili, gestire elenchi di dati con array e vector, lavorare con le stringhe e la ricorsione.",
+  "skills": ["scrivere funzioni con parametri e valori di ritorno", "scegliere tra passaggio per valore, per riferimento e per riferimento const", "usare array, std::array e std::vector", "elaborare testi con std::string e string_view", "risolvere problemi con la ricorsione", "compilare sul proprio computer e fare debug"],
+  "modules": [
+    { "t": "Funzioni", "icon": "🧩", "badge": "Architetto di funzioni", "files": ["01-funzioni.md", "02-parametri-return.md", "03-valore-riferimento.md", "04-scope-lifetime.md", "05-overload-default.md"] },
+    { "t": "Collezioni di dati", "icon": "📚", "badge": "Collezionista", "files": ["06-array.md", "07-vector.md", "08-vector-algoritmi.md", "09-matrici.md"] },
+    { "t": "Testi e caratteri", "icon": "🔤", "badge": "Manipolatore di testi", "files": ["10-string.md", "11-caratteri-parsing.md"] },
+    { "t": "Ricorsione, debug e progetto", "icon": "🐞", "badge": "Risolutore", "files": ["12-ricorsione.md", "13-debug-compilare.md", "14-progetto-voti.md"] }
+  ]
+}

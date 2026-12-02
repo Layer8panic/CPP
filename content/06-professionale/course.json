@@ -1,0 +1,11 @@
+{
+  "id": "c6", "title": "C++ moderno e professionale", "icon": "🏗️", "level": "Avanzato",
+  "desc": "Lavorare come uno sviluppatore: progetti su più file, CMake, move semantics, C++17/20/23, test automatici, sanitizer, Git e lavoro in team.",
+  "skills": ["organizzare progetti su più file con header e CMake", "spiegare compilazione, linking e One Definition Rule", "usare move semantics, perfect forwarding e la regola del cinque", "scrivere codice C++ moderno con constexpr, std::format e chrono", "scrivere test automatici e usare sanitizer e analisi statica", "collaborare con Git seguendo uno stile di codice condiviso"],
+  "modules": [
+    { "t": "Costruire progetti", "icon": "🏗️", "badge": "Costruttore di progetti", "files": ["01-compilazione-linking.md", "02-header-piu-file.md", "03-cmake.md"] },
+    { "t": "Semantica di spostamento", "icon": "🚚", "badge": "Traslocatore", "files": ["04-value-categories.md", "05-move-regola-cinque.md", "06-perfect-forwarding.md"] },
+    { "t": "Il C++ moderno", "icon": "✨", "badge": "Modernista", "files": ["07-auto-binding.md", "08-constexpr.md", "09-format-chrono.md"] },
+    { "t": "Qualità e lavoro in team", "icon": "✅", "badge": "Professionista", "files": ["10-testing.md", "11-sanitizer-strumenti.md", "12-git-team.md", "13-progetto-vita.md"] }
+  ]
+}

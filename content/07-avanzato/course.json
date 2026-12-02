@@ -1,0 +1,10 @@
+{
+  "id": "c7", "title": "C++ avanzato: template e concorrenza", "icon": "🧵", "level": "Avanzato",
+  "desc": "Metaprogrammazione con template variadici, concepts, type traits e CRTP; type erasure; programmazione concorrente con thread, mutex, atomic e future; coroutine e moduli di C++20.",
+  "skills": ["scrivere template variadici e fold expression", "vincolare i template con concepts e requires", "usare type traits, if constexpr e CRTP", "implementare la type erasure", "scrivere codice concorrente corretto con thread, mutex, condition_variable e atomic", "usare future, coroutine, moduli e span"],
+  "modules": [
+    { "t": "Template avanzati", "icon": "🧬", "badge": "Metaprogrammatore", "files": ["01-variadic-fold.md", "02-specializzazione-sfinae.md", "03-concepts.md", "04-type-traits.md", "05-crtp.md", "06-type-erasure.md"] },
+    { "t": "Concorrenza", "icon": "🧵", "badge": "Direttore di orchestra", "files": ["07-thread.md", "08-mutex.md", "09-condition-variable.md", "10-atomic.md", "11-async-future.md"] },
+    { "t": "C++20 avanzato", "icon": "🚀", "badge": "Pioniere", "files": ["12-coroutine.md", "13-moduli-span.md", "14-progetto-thread-pool.md"] }
+  ]
+}

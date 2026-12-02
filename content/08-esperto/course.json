@@ -1,0 +1,11 @@
+{
+  "id": "c8", "title": "Livello esperto: prestazioni e internals", "icon": "👑", "level": "Esperto",
+  "desc": "Cosa succede sotto il cofano: undefined behavior, object model, vtable, cache, ottimizzazioni del compilatore, allocatori, SIMD, idiomi da esperto, ABI e il futuro del linguaggio.",
+  "skills": ["riconoscere ed evitare l'undefined behavior", "spiegare layout degli oggetti, padding, allineamento e vtable", "scrivere codice cache-friendly e data-oriented", "misurare le prestazioni con benchmark e profiler", "usare allocatori pmr, algoritmi paralleli e vettorizzazione", "applicare idiomi da esperto: pImpl, copy-and-swap, NVI e le garanzie di exception safety"],
+  "modules": [
+    { "t": "Sotto il cofano", "icon": "🔬", "badge": "Radiologo del codice", "files": ["01-undefined-behavior.md", "02-object-model.md", "03-vtable.md", "04-cache.md"] },
+    { "t": "Prestazioni", "icon": "⚡", "badge": "Velocista", "files": ["05-ottimizzazioni.md", "06-benchmark.md", "07-allocatori.md", "08-simd-parallelo.md"] },
+    { "t": "Idiomi da esperto", "icon": "🎩", "badge": "Esperto", "files": ["09-idiomi.md", "10-exception-safety.md", "11-abi-librerie.md"] },
+    { "t": "Il futuro e il progetto finale", "icon": "🔭", "badge": "Visionario", "files": ["12-cpp23-26.md", "13-progetto-finale.md"] }
+  ]
+}

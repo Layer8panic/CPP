@@ -1,0 +1,11 @@
+{
+  "id": "c3", "title": "Programmazione a oggetti", "icon": "🏛️", "level": "Intermedio",
+  "desc": "Modellare il mondo con struct e classi: incapsulamento, costruttori, operatori, ereditarietà e polimorfismo, come nei software professionali.",
+  "skills": ["progettare struct e classi che proteggono i propri dati", "scrivere costruttori, distruttori e liste di inizializzazione", "usare const, static e this correttamente", "ridefinire operatori, compresi <=> e <<", "usare ereditarietà, funzioni virtuali e classi astratte", "applicare la regola dello zero, del tre e del cinque"],
+  "modules": [
+    { "t": "Struct e classi", "icon": "🏛️", "badge": "Costruttore di classi", "files": ["01-struct.md", "02-classi.md", "03-costruttori.md", "04-distruttore.md"] },
+    { "t": "Classi ben fatte", "icon": "✨", "badge": "Artigiano", "files": ["05-const-static-this.md", "06-operatori.md", "07-enum-class.md", "08-composizione.md"] },
+    { "t": "Ereditarietà e polimorfismo", "icon": "🧬", "badge": "Polimorfo", "files": ["09-ereditarieta.md", "10-virtual.md", "11-astratte.md", "12-copia.md"] },
+    { "t": "Progetto", "icon": "📚", "badge": "Bibliotecario", "files": ["13-progetto-biblioteca.md"] }
+  ]
+}

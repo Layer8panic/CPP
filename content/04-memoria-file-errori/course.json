@@ -1,0 +1,11 @@
+{
+  "id": "c4", "title": "Memoria, file ed errori", "icon": "🧠", "level": "Intermedio",
+  "desc": "Capire come il programma usa la memoria, gestirla in sicurezza con RAII e smart pointer, salvare dati su file e gestire gli errori con le eccezioni.",
+  "skills": ["spiegare stack, heap e durata degli oggetti", "usare puntatori e aritmetica dei puntatori senza errori", "gestire risorse con RAII, unique_ptr e shared_ptr", "lanciare e gestire eccezioni, scrivere codice exception-safe", "usare optional, variant ed expected", "leggere e scrivere file e analizzare testo con gli stream"],
+  "modules": [
+    { "t": "La memoria", "icon": "🧠", "badge": "Esploratore della memoria", "files": ["01-stack-heap.md", "02-puntatori.md", "03-puntatori-array.md", "04-new-delete.md"] },
+    { "t": "Gestione sicura delle risorse", "icon": "🛡️", "badge": "Guardiano RAII", "files": ["05-raii.md", "06-unique-ptr.md", "07-shared-weak.md"] },
+    { "t": "Gestire gli errori", "icon": "⚠️", "badge": "Domatore di errori", "files": ["08-eccezioni.md", "09-eccezioni-avanzate.md", "10-optional-variant-expected.md"] },
+    { "t": "File e testo", "icon": "💾", "badge": "Archivista", "files": ["11-file.md", "12-stringstream.md", "13-progetto-rubrica.md"] }
+  ]
+}

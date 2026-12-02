@@ -1,0 +1,11 @@
+{
+  "id": "c5", "title": "Libreria standard e algoritmi", "icon": "⚙️", "level": "Intermedio avanzato",
+  "desc": "Contenitori, iteratori, lambda, algoritmi e ranges della libreria standard; template; complessità; strutture dati e algoritmi classici.",
+  "skills": ["valutare la complessità di un algoritmo con la notazione O-grande", "scegliere il contenitore STL giusto per ogni problema", "usare iteratori, lambda, algoritmi e ranges di C++20", "scrivere template di funzione e di classe", "implementare ricerca binaria, ordinamenti, liste, alberi e visite di grafi"],
+  "modules": [
+    { "t": "Contenitori", "icon": "🧺", "badge": "Maestro dei contenitori", "files": ["01-complessita.md", "02-vector-a-fondo.md", "03-sequenze-adattatori.md", "04-set-map.md", "05-unordered.md"] },
+    { "t": "Iteratori e algoritmi", "icon": "⚙️", "badge": "Algoritmista", "files": ["06-iteratori.md", "07-lambda.md", "08-algoritmi-1.md", "09-algoritmi-2.md", "10-ranges.md"] },
+    { "t": "Template", "icon": "🧪", "badge": "Generico", "files": ["11-template-funzione.md", "12-template-classe.md"] },
+    { "t": "Algoritmi e strutture classiche", "icon": "🧭", "badge": "Navigatore di grafi", "files": ["13-ricerca-ordinamento.md", "14-liste-alberi.md", "15-grafi.md", "16-progetto-testo.md"] }
+  ]
+}

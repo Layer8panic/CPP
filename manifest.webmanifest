@@ -1,0 +1,12 @@
+{
+  "name": "C++ Academy – da zero a esperto",
+  "short_name": "C++ Academy",
+  "description": "Corso completo e interattivo di C++ in italiano, a lezioni da 20 minuti.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f5fb",
+  "theme_color": "#4b48d6",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
