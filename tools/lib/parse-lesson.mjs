@@ -186,11 +186,11 @@ export function parseLesson(src, file) {
   if (!L.t) throw new Error(`${file}: manca il titolo`);
   let part = null, buf = [];
   const flushText = () => { if (part && buf.length) { part.ex += blocks(buf); buf = []; } };
-  let lastRun = null;
+  let lastRun = null, partEx = [];
   for (const t of toks) {
     if (t.k === 'line') {
       const m = t.text.match(/^##\s+(.*)$/);
-      if (m) { flushText(); part = { t: m[1].trim(), ex: '', steps: [] }; L.parts.push(part); lastRun = null; continue; }
+      if (m) { flushText(); part = { t: m[1].trim(), ex: '', steps: [] }; L.parts.push(part); lastRun = null; partEx = []; continue; }
       if (!part) { if (t.text.trim()) throw new Error(`${file}: testo prima della prima sezione ##`); continue; }
       buf.push(t.text); continue;
     }
@@ -210,7 +210,7 @@ export function parseLesson(src, file) {
         const ex = { code: t.text + '\n', stdin: sm ? (sm[1] ?? sm[2]) : undefined };
         if (ex.stdin) ex.stdin = ex.stdin.replace(/\\n/g, '\n');
         if (/\bnoverify\b/.test(t.info)) ex.noverify = true;
-        L.examples.push(ex); lastRun = ex;
+        L.examples.push(ex); lastRun = ex; partEx.push(ex);
         part.ex += `<div class="snip"><pre class="code">${esc(t.text)}</pre><button class="btn sm snip-try" data-act="try" data-s="${idx}"${ex.stdin ? ` data-in="${esc(ex.stdin)}"` : ''}>▶ Prova nell'editor</button></div>`;
       } else {
         part.ex += `<pre class="code${lang === 'cpp' || lang === 'c++' ? '' : ' plain'}">${esc(t.text)}</pre>`;
@@ -225,7 +225,11 @@ export function parseLesson(src, file) {
     else if (t.type === 'run') {
       const txt = [], st = { run: true };
       t.lines.forEach(l => { const m = l.match(/^expect:\s*(.*)$/); if (m) st.expect = m[1].replace(/\\n/g, '\n'); else txt.push(l); });
-      st.do = blocks(txt); part.steps.push(st);
+      st.do = blocks(txt);
+      // «Fallo per me» di un passo «esegui»: carica l'esempio della sezione che produce l'output atteso
+      const src = [...partEx].reverse().find(e => st.expect === undefined || (e.out !== undefined && e.out.includes(st.expect))) || partEx[partEx.length - 1];
+      if (src) { st.sol = src.code; if (src.stdin) st.stdin = src.stdin; }
+      part.steps.push(st);
     } else if (t.type === 'sfida') { L.sfida = parseSfida(t.lines, `${file} › sfida`); }
     else if (t.type === 'recap') { L.recap = t.lines.filter(l => /^\s*-\s+/.test(l)).map(l => inline(l.replace(/^\s*-\s+/, ''))); }
     else if (t.type === 'note' || t.type === 'tip' || t.type === 'warn') {

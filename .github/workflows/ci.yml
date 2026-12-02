@@ -19,5 +19,7 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git diff --exit-code -- js/catalog.js js/content || (echo "Esegui 'npm run build' e committa i file generati" && exit 1)
+      - name: Corso 1 - passi guidati, interprete e fuzz
+        run: node tools/test-c1.mjs
       - name: Compila ed esegue ogni esempio e ogni soluzione
         run: node tools/test-content.mjs

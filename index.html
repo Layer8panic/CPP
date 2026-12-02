@@ -31,6 +31,7 @@
     <div class="lvl-txt"><b id="lvlName">Novizio</b><span id="lvlXp">0 XP</span></div>
     <div class="xpbar" role="progressbar" aria-label="Avanzamento verso il livello successivo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="xpBar"><i></i></div>
   </div>
+  <button class="btn ghost icon-btn" id="btnGloss" aria-label="Dizionario dei termini" title="Dizionario dei termini"><span class="ic" aria-hidden="true">📘</span></button>
   <button class="btn ghost icon-btn" id="btnMap" aria-label="Mappa dei corsi"><span class="ic" aria-hidden="true">🗺️</span></button>
   <button class="btn ghost icon-btn" id="btnBadges" aria-label="Traguardi e badge"><span class="ic" aria-hidden="true">🏅</span></button>
   <button class="btn ghost icon-btn" id="btnSet" aria-label="Impostazioni e accessibilità"><span class="ic" aria-hidden="true">⚙️</span></button>
@@ -106,6 +107,7 @@
         <button class="btn sm ghost" id="btnFontDown" aria-label="Riduci il testo del codice">A−</button>
         <button class="btn sm ghost" id="btnFontUp" aria-label="Ingrandisci il testo del codice">A+</button>
         <button class="btn sm" id="btnReset" title="Ripristina il codice di partenza del passo"><span class="ic" aria-hidden="true">↺</span><span class="lbl">Ripristina</span></button>
+        <button class="btn sm" id="btnTrace" title="Esegui una riga alla volta e guarda le variabili (F10 per avanzare)"><span class="ic" aria-hidden="true">👣</span><span class="lbl">Passo passo</span></button>
         <button class="btn sm run" id="btnRun" title="Compila ed esegui (Ctrl+Invio)"><span class="ic" aria-hidden="true">▶</span><span class="lbl">Esegui</span></button>
       </div>
       <div class="editor" id="editor">
@@ -132,6 +134,15 @@
           <div class="spacer"></div>
           <button class="btn sm" id="btnStop" disabled>■ Ferma</button>
           <button class="btn sm" id="btnClear">Pulisci</button>
+        </div>
+        <div class="trace hidden" id="trace" role="region" aria-label="Esecuzione passo passo">
+          <div class="tr-bar">
+            <button class="btn sm pri tr-ctl" id="trNext" title="Esegue la riga evidenziata (F10)">⏭ Avanti</button>
+            <button class="btn sm tr-ctl" id="trPlay">▶ Automatico</button>
+            <button class="btn sm tr-ctl" id="trEnd">⏩ Fino alla fine</button>
+            <span class="tr-info" id="trInfo"></span>
+          </div>
+          <div class="mem-wrap"><div class="mem-h"><span aria-hidden="true">🧠</span> Memoria <small>(le scatole delle variabili)</small></div><div class="mem" id="mem" role="list" aria-label="Variabili in memoria"></div></div>
         </div>
         <div class="con-out" id="conOut" role="log" aria-label="Output del programma"><span class="con-empty">Premi ▶ Esegui per compilare e avviare il programma. Qui vedrai cosa stampa.</span></div>
         <form class="con-in hidden" id="conIn">

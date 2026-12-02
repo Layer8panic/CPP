@@ -116,3 +116,10 @@ npm test          # compila ed esegue tutto (serve g++ >= 15)
 ```
 
 Il confronto degli output ignora gli spazi a fine riga e le righe vuote finali. Gli esempi che scrivono file vengono eseguiti nella cartella temporanea `.cache/run`.
+
+## Note sui passi «esegui»
+
+Il pulsante «Fallo per me» di un passo `:::run` carica nell'editor l'esempio `cpp run` della **stessa sezione** il cui output contiene il testo di `expect` (o l'ultimo esempio della sezione) e lo esegue. Metti quindi sempre l'esempio giusto prima del blocco `:::run`.
+
+Il ripasso lampo all'inizio di ogni lezione riusa le domande `:::quiz` delle lezioni precedenti: scrivi domande che si capiscono anche da sole (evita «E se…», «il programma qui sopra», ecc., che vengono escluse dal ripasso).
+

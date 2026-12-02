@@ -383,10 +383,10 @@ const CPP = (() => {
       const t = next();
       const body = parseStmt();
       if (!isId('while')) err(peek(), 'Dopo il blocco del do serve while (condizione);', 'La forma è: do { ... } while (condizione);');
-      next();
+      const wl = next().line;
       const c = parseCond('while');
       semi('do-while');
-      return { k: 'do', c, body, line: t.line };
+      return { k: 'do', c, body, line: t.line, cline: wl };
     }
     function parseFor() {
       const t = next();
@@ -1098,6 +1098,27 @@ const CPP = (() => {
   const BRK = new Sig('b'), CNT = new Sig('c');
 
   function* execProgram(prog, info, io) {
+    /* Modalità «passo passo»: prima di ogni istruzione il generatore si ferma e consegna
+       la riga e una fotografia delle variabili visibili (la «memoria»). */
+    const TR = !!io.trace;
+    const callStack = ['main'];
+    const showV = c => {
+      if (!c.init) return '?';
+      switch (c.t) {
+        case 'double': return fmtD(c.v, { fixed: false, prec: 6 });
+        case 'char': return "'" + (c.v === 10 ? '\\n' : c.v === 9 ? '\\t' : chrS(c.v)) + "'";
+        case 'bool': return c.v ? 'true' : 'false';
+        case 'string': { const t = JSON.stringify(String(c.v)); return t.length > 60 ? t.slice(0, 57) + '…"' : t; }
+        default: return String(c.v);
+      }
+    };
+    function snap(env) {
+      const chain = []; for (let e = env; e; e = e.parent) chain.unshift(e);
+      const byName = new Map();
+      chain.forEach((e, depth) => { for (const [name, c] of e.vars) byName.set(name, { name, t: c.t, v: showV(c), init: !!c.init, g: e === globals, d: depth }); });
+      return [...byName.values()];
+    }
+    const trace = (line, env, extra) => Object.assign({ trace: true, line, vars: snap(env), fn: callStack[callStack.length - 1], depth: callStack.length }, extra || {});
     let ops = 0;
     const LIMIT = io.limit || 3e6;
     let depth = 0;
@@ -1386,10 +1407,10 @@ const CPP = (() => {
         if (p.type.ref) { env2.vars.set(p.name, (yield* lref(n.args[i], env)).cell); }
         else { const v = yield* ev(n.args[i], env); env2.vars.set(p.name, mk(p.type.base, conv(v, n.args[i].t, p.type.base), true)); }
       }
-      depth++;
+      depth++; callStack.push(f.name);
       if (depth > 3000) throw new RErr(n.line, 'Troppe chiamate di funzione una dentro l\'altra', 'Se la funzione chiama sé stessa (ricorsione), controlla che ci sia un caso in cui si ferma.');
       const r = yield* execBlock(f.body.stmts, env2);
-      depth--;
+      depth--; callStack.pop();
       if (r instanceof Sig && r.k === 'r') return conv(r.v, r.t, f.type.base);
       if (f.type.base !== 'void') { io.warn({ line: f.endLine, msg: `La funzione ${f.name} è finita senza return`, tip: `Ogni funzione ${f.type.base} deve terminare con return valore;` }); return defVal(f.type.base); }
       return 0;
@@ -1439,8 +1460,9 @@ const CPP = (() => {
       }
       return null;
     }
-    function* exec(s, env) {
+    function* exec(s, env, quiet) {
       yield* tick(s.line);
+      if (TR && !quiet && s.k !== 'block' && s.k !== 'empty' && s.k !== 'while' && s.k !== 'for' && s.k !== 'do') yield trace(s.line, env);
       switch (s.k) {
         case 'block': return yield* execBlock(s.stmts, { vars: new Map(), parent: env });
         case 'empty': return null;
@@ -1465,6 +1487,7 @@ const CPP = (() => {
         case 'while':
           for (;;) {
             yield* tick(s.line);
+            if (TR) yield trace(s.line, env, { loop: 'while' });
             if (!truthy(yield* ev(s.c, env), s.c.t)) return null;
             const r = yield* exec(s.body, { vars: new Map(), parent: env });
             if (r === BRK) return null;
@@ -1476,13 +1499,15 @@ const CPP = (() => {
             const r = yield* exec(s.body, { vars: new Map(), parent: env });
             if (r === BRK) return null;
             if (r && r !== CNT) return r;
+            if (TR) yield trace(s.cline || s.line, env, { loop: 'do' });
             if (!truthy(yield* ev(s.c, env), s.c.t)) return null;
           }
         case 'for': {
           const fe = { vars: new Map(), parent: env };
-          if (s.init) yield* exec(s.init, fe);
+          if (s.init) yield* exec(s.init, fe, true);
           for (;;) {
             yield* tick(s.line);
+            if (TR) yield trace(s.line, fe, { loop: 'for' });
             if (s.c && !truthy(yield* ev(s.c, fe), s.c.t)) return null;
             const r = yield* exec(s.body, { vars: new Map(), parent: fe });
             if (r === BRK) return null;
@@ -1521,7 +1546,9 @@ const CPP = (() => {
       globals.vars.set(d.name, mk(d.t, v, true));
     }
     const main = info.funcs.get('main');
-    const r = yield* execBlock(main.body.stmts, { vars: new Map(), parent: globals });
+    const menv = { vars: new Map(), parent: globals };
+    const r = yield* execBlock(main.body.stmts, menv);
+    if (TR) yield trace(main.endLine, menv, { end: true });
     return r && r.k === 'r' ? r.v | 0 : 0;
   }
 

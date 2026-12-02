@@ -33,6 +33,7 @@ function run(cmd, args, opts = {}) {
   return new Promise(res => {
     const p = execFile(cmd, args, { timeout: opts.timeout || 60000, maxBuffer: 8 << 20, cwd: opts.cwd }, (err, stdout, stderr) =>
       res({ code: err ? (err.code ?? 1) : 0, killed: err && err.killed, stdout: String(stdout), stderr: String(stderr) }));
+    if (p.stdin) p.stdin.on('error', () => {}); // il programma può terminare senza leggere l'input
     if (opts.stdin !== undefined) { p.stdin.write(opts.stdin); }
     p.stdin && p.stdin.end();
   });
@@ -60,10 +61,11 @@ async function pool(tasks, n) {
 }
 
 function testCourse1() {
-  const require = createRequire(import.meta.url);
-  const CPP = require(path.join(ROOT, 'js/interpreter.js'));
+  // js/ è caricato dal browser come script classici: qui li eseguiamo in un contesto vm
   const ctx = {}; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/interpreter.js'), 'utf8') + ';this.CPP=CPP;', ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/content/c1.js'), 'utf8') + ';this.LESSONS=LESSONS;', ctx);
+  const CPP = ctx.CPP;
   let fail = 0, n = 0;
   for (const L of ctx.LESSONS) {
     if (!L.sfida) continue;

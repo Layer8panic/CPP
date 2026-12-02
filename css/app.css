@@ -188,9 +188,15 @@ pre.out::before{content:"Output";display:block;font-family:var(--font);font-size
 .gutter .w{color:var(--warn);font-weight:800}
 .gutter .w::before{content:"▲";position:absolute;left:-3px;font-size:.7em}
 .ed-area{position:relative;min-width:0;min-height:0;overflow:hidden}
-.ed-area pre,.ed-area textarea{position:absolute;inset:0;margin:0;padding:12px 16px 40vh 14px;font:inherit;line-height:inherit;white-space:pre;tab-size:4;-moz-tab-size:4;letter-spacing:0;word-spacing:0;border:0}
+.ed-area pre,.ed-area textarea{position:absolute;inset:0;margin:0;padding:12px 16px 40vh 14px;font:inherit;line-height:inherit;white-space:pre;tab-size:4;-moz-tab-size:4;letter-spacing:0;word-spacing:0;border:0;border-radius:0;font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0;text-rendering:optimizeSpeed;-webkit-appearance:none;appearance:none;box-sizing:border-box}
 .ed-area pre{pointer-events:none;overflow:hidden;color:var(--ed-text)}
-.ed-area pre .L{display:inline-block;min-width:100%}
+.ed-area pre .hlw{display:inline-block;min-width:100%;vertical-align:top}
+.ed-area pre .L{display:block;height:1.6em;white-space:pre}
+.ed-area pre .L.cur{background:var(--pri-soft);box-shadow:inset 3px 0 var(--pri)}
+.gutter .c{color:var(--pri);font-weight:800}
+.gutter .c::before{content:"▶";position:absolute;left:-4px;font-size:.7em}
+/* nell'editor niente grassetti o corsivi: devono coincidere al pixel con il testo dell'area di scrittura */
+.ed-area pre span{font-weight:inherit!important;font-style:normal!important}
 .ed-area pre .L.err{background:var(--bad-soft);box-shadow:inset 3px 0 var(--bad)}
 .ed-area pre .L.warn{background:var(--warn-soft);box-shadow:inset 3px 0 var(--warn)}
 .ed-area textarea{resize:none;background:transparent;color:transparent;caret-color:var(--ed-text);overflow:auto;outline:none;-webkit-text-fill-color:transparent}
@@ -317,7 +323,7 @@ body.in-ws .toast{bottom:84px}
   .mtabs button[aria-selected="true"]::before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--pri)}
   .mtabs .badge-dot{position:absolute;top:10px;right:calc(50% - 22px);width:10px;height:10px;border-radius:50%;background:var(--acc)}
   .keys{display:flex}
-  .editor{font-size:calc(1rem * var(--efs,1))}
+  .editor{font-size:max(16px,calc(1rem * var(--efs,1)))}
   .hero{grid-template-columns:1fr;padding:22px}
   .lvl-txt,.brand small{display:none}
   .xpbar{width:70px}
@@ -339,11 +345,9 @@ body.in-ws .toast{bottom:84px}
   #certPrint{position:fixed;inset:0;margin:auto;width:100%}
   dialog{box-shadow:none}
 }
-</style>
 
 /* ===== Corsi 2+: contenuti generati, compilatore reale, timer ===== */
-.t-mod{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.t-mod .min{font-weight:700;color:var(--pri);white-space:nowrap}
+.t-mod .min{display:inline-block;font-weight:700;color:var(--muted);white-space:nowrap;margin-left:.6em}
 .ex h3{font-size:1rem;margin:1em 0 .3em}
 .ex h4{font-size:.95rem;margin:.9em 0 .2em}
 .ex .tbl{overflow-x:auto;margin:.5em 0}
@@ -380,3 +384,40 @@ details.stdin textarea{width:100%;font-family:var(--mono);font-size:.86rem;borde
 .ctabs button[aria-selected="true"]{background:var(--pri);color:var(--on-pri);border-color:var(--pri)}
 .ctabs small{opacity:.75;margin-left:.3em}
 @media (max-width:640px){.btn.focus{min-width:0;padding:0 .5em}.lvl-txt{display:none}}
+
+/* ---------- passo passo ---------- */
+body[data-engine="remote"] #btnTrace{display:none}
+.work.tracing>.console{flex-basis:52%}
+.trace{border-bottom:1px solid rgba(255,255,255,.1);padding:8px 10px;display:grid;gap:8px;max-height:60%;overflow:auto}
+.tr-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tr-bar .btn{background:transparent;color:var(--con-text);border-color:rgba(255,255,255,.22);min-height:38px}
+.tr-bar .btn.pri{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
+.tr-bar .btn[disabled]{opacity:.45}
+.tr-info{flex:1 1 220px;font-size:.88rem;color:var(--con-text);min-width:0}
+.tr-info code{background:rgba(255,255,255,.1);color:var(--con-text)}
+.mem-h{font-size:.78rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--con-sys);margin-bottom:6px}
+.mem-h small{text-transform:none;letter-spacing:0;font-weight:600}
+.mem{display:flex;flex-wrap:wrap;gap:8px}
+.mem-empty{margin:0;color:var(--con-sys);font-size:.88rem}
+.var{display:grid;grid-template-areas:"t n" "v v";gap:2px 8px;min-width:96px;padding:6px 10px 8px;border-radius:10px;border:2px solid rgba(255,255,255,.22);background:rgba(255,255,255,.05);font-family:var(--mono);transition:border-color .3s,background .3s}
+.var .vt{grid-area:t;font-size:.72rem;color:var(--con-sys)}
+.var .vn{grid-area:n;font-weight:700;color:var(--con-in);text-align:right}
+.var .vv{grid-area:v;font-size:1.1rem;color:var(--con-text);word-break:break-all}
+.var.chg{border-color:var(--con-warn);background:rgba(255,210,122,.14)}
+.var.chg .vv::after{content:" ← cambiato";font-family:var(--font);font-size:.7rem;color:var(--con-warn)}
+.var.new{border-color:var(--con-ok);background:rgba(142,227,167,.12)}
+.var.new .vv::after{content:" ← nuova";font-family:var(--font);font-size:.7rem;color:var(--con-ok)}
+.var.uninit .vv{color:var(--con-err)}
+.trace.done .tr-bar .btn{display:none}
+@media (max-width:1000px){ .trace{max-height:50vh} }
+.rev-from{font-size:.84rem;color:var(--muted);margin:0 0 .3em}
+.upd{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:90;display:flex;gap:8px;align-items:center;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:8px 10px 8px 14px;box-shadow:var(--shadow);max-width:94vw;flex-wrap:wrap}
+.gq{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);padding:0 .8em;margin-bottom:12px}
+.gloss{margin:0;display:grid;gap:8px}
+.gloss>div{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--panel2)}
+.gloss dt{font-weight:800;color:var(--pri)}
+.gloss dd{margin:2px 0 0}
+.gl-none{color:var(--muted)}
+/* comparsa morbida del passo corrente */
+@keyframes stepIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.item.cur,.item.ex[tabindex]{animation:stepIn .28s ease-out}

@@ -23,6 +23,10 @@ Dal Corso 2 il codice viene compilato da un vero **GCC 16** tramite [Compiler Ex
 
 ## Funzionalità
 
+- **👣 Passo passo** (Corso 1): il programma avanza una riga alla volta, la riga in esecuzione è evidenziata e il riquadro **Memoria** mostra le variabili come scatole, con i valori che cambiano. Serve a capire cosa succede davvero dentro il programma;
+- **ripasso lampo**: ogni lezione si apre con due domande delle lezioni precedenti (una recente e una più vecchia), perché richiamare a distanza di tempo fissa quello che si è imparato;
+- **📘 dizionario** dei termini del corso, con ricerca;
+- errori gestiti: virgolette «curve» della tastiera del telefono corrette da sole, input sbagliati spiegati, cicli infiniti fermati, compilatore online irraggiungibile o sovraccarico segnalato con un messaggio chiaro, dati salvati rovinati ripristinati;
 - progressi, XP, livelli, badge per modulo e per corso, attestato stampabile per ogni corso;
 - mappa di tutti i corsi; la prima lezione di ogni corso è sempre aperta;
 - timer di attenzione da 20 minuti con pausa consigliata (disattivabile);
@@ -38,12 +42,13 @@ index.html                 shell dell'app
 css/app.css                stili (temi, accessibilità, layout responsive)
 js/interpreter.js          interprete C++ didattico (Corso 1)
 js/remote.js               compilatore reale + spiegazioni degli errori in italiano
-js/app.js                  app: tutor, editor, console, corsi, progressi, timer
+js/app.js                  app: tutor, editor, console, passo passo, ripasso, dizionario, progressi, timer
 js/content/c1.js           lezioni del Corso 1 (passi guidati scritti a mano)
 js/content/c2..c8.js       generati da content/ (non modificare a mano)
 js/catalog.js              indice dei corsi (generato)
 content/NN-corso/*.md      lezioni dei corsi 2-8 in Markdown
 tools/build.mjs            Markdown -> JS, nessuna dipendenza
+tools/test-c1.mjs          Corso 1: ogni passo guidato risolto con la sua soluzione + fuzz dell'interprete
 tools/test-content.mjs     compila ed esegue ogni esempio e ogni soluzione
 docs/FORMATO-LEZIONI.md    come scrivere una lezione
 sw.js, manifest.webmanifest  PWA e funzionamento offline
@@ -58,7 +63,8 @@ Serve Node.js ≥ 18; per i test anche g++ ≥ 15.
 
 ```text
 npm run build    # rigenera i file dei corsi dopo aver modificato content/
-npm test         # verifica: 65 test del Corso 1 + ~240 compilazioni/esecuzioni con g++
+npm test         # verifica: 188 passi del Corso 1, 6000 programmi «sbagliati a caso» per l'interprete,
+                 # e ~240 compilazioni/esecuzioni con g++ dei corsi 2-8
 npm run serve    # http://localhost:8765
 ```
 

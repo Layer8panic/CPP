@@ -40,13 +40,31 @@ let P;
 function load() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
+  if (!d || typeof d !== 'object' || Array.isArray(d)) d = null;
   P = Object.assign(JSON.parse(JSON.stringify(DEF)), d || {});
-  P.set = Object.assign({}, DEF.set, (d && d.set) || {});
-  P.stats = Object.assign({}, DEF.stats, (d && d.stats) || {});
+  // dati salvati incompleti o rovinati: si ripristinano i campi mancanti senza perdere il resto
+  const obj = v => v && typeof v === 'object' && !Array.isArray(v);
+  ['done', 'les', 'xpGot', 'badges'].forEach(k => { if (!obj(P[k])) P[k] = {}; });
+  if (typeof P.xp !== 'number' || !isFinite(P.xp) || P.xp < 0) P.xp = 0;
+  if (typeof P.name !== 'string') P.name = '';
+  P.set = Object.assign({}, DEF.set, obj(d && d.set) ? d.set : {});
+  P.set.fs = Math.min(1.5, Math.max(.85, +P.set.fs || 1)); P.set.efs = Math.min(1.8, Math.max(.7, +P.set.efs || 1));
+  P.stats = Object.assign({}, DEF.stats, obj(d && d.stats) ? d.stats : {});
   if (typeof P.cur === 'number') P.cur = { c: 'c1', li: P.cur }; // migrazione dal vecchio formato
 }
 let saveT = 0;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } }, 250); }
+let saveWarned = false;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(P)); }
+    catch (e) {
+      // navigazione privata o memoria piena: si continua a lavorare, ma lo diciamo una volta
+      if (!saveWarned) { saveWarned = true; setTimeout(() => toast('⚠️ Non riesco a salvare i progressi su questo browser (navigazione privata o memoria piena).'), 50); }
+    }
+  }, 250);
+}
+addEventListener('pagehide', () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } });
 load();
 
 /* ---------- impostazioni ---------- */
@@ -150,19 +168,56 @@ dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
 const HK = new Set(('if else while for do return break continue switch case default using namespace const true false static_cast dynamic_cast const_cast reinterpret_cast nullptr class struct union enum new delete public private protected virtual override final template typename this operator friend static inline constexpr consteval constinit noexcept explicit mutable volatile extern try catch throw sizeof alignof alignas decltype typedef concept requires co_await co_yield co_return export import module goto static_assert thread_local and or not').split(' '));
 const HT = new Set(('int double float char bool void string long short unsigned signed auto size_t wchar_t char8_t char16_t char32_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t ptrdiff_t string_view vector array map set unordered_map unordered_set multimap multiset list deque forward_list stack queue priority_queue pair tuple optional variant any unique_ptr shared_ptr weak_ptr function thread jthread mutex atomic future promise span ostream istream ifstream ofstream fstream stringstream istringstream ostringstream exception runtime_error logic_error out_of_range invalid_argument expected').split(' '));
 const HS = new Set(['std', 'cout', 'cin', 'endl', 'getline', 'fixed', 'setprecision', 'setw', 'setfill', 'boolalpha', 'to_string', 'stoi', 'stod', 'sqrt', 'pow', 'abs', 'fabs', 'floor', 'ceil', 'round', 'max', 'min', 'swap', 'rand', 'srand', 'time', 'toupper', 'tolower', 'isdigit', 'isalpha', 'main', 'left', 'right', 'cerr', 'move', 'forward', 'make_unique', 'make_shared', 'sort', 'find', 'find_if', 'count', 'count_if', 'accumulate', 'transform', 'for_each', 'begin', 'end', 'size', 'push_back', 'emplace_back', 'printf', 'print', 'println', 'format', 'ranges', 'views', 'chrono', 'this_thread', 'lock_guard', 'scoped_lock', 'unique_lock', 'get', 'visit', 'holds_alternative', 'reverse', 'iota', 'clog', 'flush']);
-const HRE = /(\/\/[^\n]*)|(\/\*[\s\S]*?(?:\*\/|$))|("(?:[^"\\\n]|\\.)*"?)|('(?:[^'\\\n]|\\.)*'?)|(^[ \t]*#[^\n]*)|(\b\d+(?:\.\d*)?(?:[eE][+-]?\d+)?\b)|(\b[A-Za-z_]\w*\b)|([^\sA-Za-z_0-9]+)/gm;
+/* Tokenizzatore per i colori: scorre il testo un carattere alla volta, così stringhe e commenti
+   vengono riconosciuti anche se attaccati ad altri simboli (es. cout<<"ciao"<<endl;// nota). */
 function hlTokens(code) {
-  const out = []; let last = 0, m;
-  HRE.lastIndex = 0;
-  while ((m = HRE.exec(code))) {
-    if (m.index > last) out.push(['', code.slice(last, m.index)]);
-    let c = '';
-    if (m[1] || m[2]) c = 'h-com'; else if (m[3] || m[4]) c = 'h-str'; else if (m[5]) c = 'h-pp'; else if (m[6]) c = 'h-num';
-    else if (m[7]) c = HK.has(m[7]) ? 'h-kw' : HT.has(m[7]) ? 'h-ty' : HS.has(m[7]) ? 'h-std' : '';
-    else c = 'h-op';
-    out.push([c, m[0]]); last = HRE.lastIndex;
+  const out = [], n = code.length;
+  let i = 0, plain = '', lineStart = true;
+  const flush = () => { if (plain) { out.push(['', plain]); plain = ''; } };
+  const push = (c, t) => { flush(); out.push([c, t]); };
+  while (i < n) {
+    const ch = code[i], nx = code[i + 1];
+    if (ch === '\n') { plain += ch; i++; lineStart = true; continue; }
+    if (ch === ' ' || ch === '\t' || ch === '\r') { plain += ch; i++; continue; }
+    if (ch === '/' && nx === '/') { let j = code.indexOf('\n', i); if (j < 0) j = n; push('h-com', code.slice(i, j)); i = j; continue; }
+    if (ch === '/' && nx === '*') { let j = code.indexOf('*/', i + 2); j = j < 0 ? n : j + 2; push('h-com', code.slice(i, j)); i = j; lineStart = false; continue; }
+    if (ch === '#' && lineStart) {
+      let j = code.indexOf('\n', i); if (j < 0) j = n;
+      const line = code.slice(i, j); const m = /^(#\s*\w*)(\s*)(<[^>\n]*>?|"[^"\n]*"?)?(.*)$/.exec(line);
+      if (m) { push('h-pp', m[1]); if (m[2]) plain += m[2]; if (m[3]) push('h-str', m[3]); if (m[4]) out.push(...hlTokens(m[4]).filter(x => x[1])); }
+      else push('h-pp', line);
+      i = j; lineStart = false; continue;
+    }
+    lineStart = false;
+    // stringa grezza R"x( ... )x"
+    if ((ch === 'R' && nx === '"') || (/[uUL8]/.test(ch) && /^(u8|u|U|L)R"/.test(code.slice(i, i + 4)))) {
+      const q = code.indexOf('"', i); const p = code.indexOf('(', q);
+      if (p > q && p - q <= 17 && !/[\s\\)]/.test(code.slice(q + 1, p))) {
+        const delim = ')' + code.slice(q + 1, p) + '"'; let j = code.indexOf(delim, p); j = j < 0 ? n : j + delim.length;
+        push('h-str', code.slice(i, j)); i = j; continue;
+      }
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < n && code[j] !== ch && code[j] !== '\n') j += code[j] === '\\' && code[j + 1] !== '\n' ? 2 : 1;
+      if (code[j] === ch) j++;
+      push('h-str', code.slice(i, Math.min(j, n))); i = Math.min(j, n); continue;
+    }
+    if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(nx || ''))) {
+      let j = i + 1;
+      while (j < n && (/[0-9A-Za-z_.]/.test(code[j]) || (code[j] === "'" && /[0-9A-Fa-f]/.test(code[j + 1] || '')) || (/[+-]/.test(code[j]) && /[eEpP]/.test(code[j - 1]) && !/^0[xX]/.test(code.slice(i, j))))) j++;
+      push('h-num', code.slice(i, j)); i = j; continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i + 1; while (j < n && /[A-Za-z0-9_]/.test(code[j])) j++;
+      const w = code.slice(i, j);
+      const c = HK.has(w) ? 'h-kw' : HT.has(w) ? 'h-ty' : HS.has(w) ? 'h-std' : '';
+      if (c) push(c, w); else plain += w;
+      i = j; continue;
+    }
+    push('h-op', ch); i++;
   }
-  if (last < code.length) out.push(['', code.slice(last)]);
+  flush();
   return out;
 }
 function hlLines(code, marks) {
@@ -171,20 +226,28 @@ function hlLines(code, marks) {
     const parts = txt.split('\n');
     parts.forEach((p, i) => { if (i) lines.push([]); if (p) lines[lines.length - 1].push(c ? `<span class="${c}">${esc(p)}</span>` : esc(p)); });
   }
-  return lines.map((l, i) => { const mk = marks && marks[i + 1]; return `<span class="L${mk ? ' ' + mk : ''}">${l.join('') || ' '}</span>`; }).join('\n');
+  // una riga = un blocco alto esattamente una riga: niente scarti accumulati tra testo colorato e area di scrittura
+  return '<div class="hlw">' + lines.map((l, i) => { const mk = marks && marks[i + 1]; return `<div class="L${mk ? ' ' + mk : ''}">${l.join('') || ' '}</div>`; }).join('') + '</div>';
 }
 function hlBlock(code) { return hlTokens(code).map(([c, t]) => c ? `<span class="${c}">${esc(t)}</span>` : esc(t)).join(''); }
 
 /* ---------- editor ---------- */
 const ta = $('#code'), pre = $('#hl'), gut = $('#gutter');
 let marks = {}, escMode = false;
-function renderEditor() {
+let edRaf = 0, gutKey = '';
+function renderEditor() { if (!edRaf) edRaf = requestAnimationFrame(renderEditorNow); }
+function renderEditorNow() {
+  edRaf = 0;
   const code = ta.value;
-  pre.innerHTML = hlLines(code, marks) + '\n';
+  pre.innerHTML = hlLines(code, marks);
   const n = code.split('\n').length;
-  let g = '';
-  for (let i = 1; i <= n; i++) g += `<div class="${marks[i] === 'err' ? 'e' : marks[i] === 'warn' ? 'w' : ''}">${i}</div>`;
-  gut.innerHTML = g + '<div style="height:40vh"></div>';
+  const key = n + '|' + JSON.stringify(marks);
+  if (key !== gutKey) {
+    gutKey = key;
+    let g = '';
+    for (let i = 1; i <= n; i++) { const m = marks[i]; g += `<div class="${m === 'err' ? 'e' : m === 'warn' ? 'w' : m === 'cur' ? 'c' : ''}">${i}</div>`; }
+    gut.innerHTML = g + '<div style="height:40vh"></div>';
+  }
   syncScroll();
 }
 function syncScroll() { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; gut.scrollTop = ta.scrollTop; }
@@ -250,11 +313,20 @@ ta.addEventListener('keydown', e => {
     insertText(nb, ls, le);
   }
 });
+const fixQuotes = t => t.replace(/[“”«»„″]/g, '"').replace(/[‘’‚′]/g, "'").replace(/\u00a0/g, ' ');
+ta.addEventListener('beforeinput', e => {
+  // le tastiere di iPhone e Android inseriscono virgolette «curve» che il C++ non accetta
+  if (e.data && e.inputType && e.inputType.startsWith('insert') && /[“”«»„″‘’‚′\u00a0]/.test(e.data)) { e.preventDefault(); insertText(fixQuotes(e.data)); }
+});
 ta.addEventListener('input', () => {
-  if (/[“”«»„‘’]/.test(ta.value)) {
-    const s = ta.selectionStart; ta.value = ta.value.replace(/[“”«»„]/g, '"').replace(/[‘’]/g, "'"); ta.setSelectionRange(s, s);
+  if (/[“”«»„″‘’‚′\u00a0]/.test(ta.value)) {
+    const a = ta.selectionStart, b = ta.selectionEnd; ta.value = fixQuotes(ta.value); ta.setSelectionRange(a, b);
   }
   onCode();
+});
+ta.addEventListener('paste', e => {
+  const t = e.clipboardData && e.clipboardData.getData('text/plain');
+  if (t && /[“”«»„″‘’‚′\u00a0\t\r]/.test(t)) { e.preventDefault(); insertText(fixQuotes(t).replace(/\r\n?/g, '\n').replace(/\t/g, '    ')); }
 });
 function updPos() {
   const v = ta.value.slice(0, ta.selectionStart); const l = v.split('\n');
@@ -273,6 +345,7 @@ $('#btnFontDown').onclick = () => { P.set.efs = Math.max(.7, +(P.set.efs - .1).t
 /* ---------- compilazione dal vivo ---------- */
 let liveT = 0, checkT = 0, badT = 0, lastCompile = null;
 function onCode() {
+  if (R && R.trace && ta.value !== R.code) { stopRun(); conAdd('s', '\n■ Hai modificato il codice: il passo passo si è fermato. Premi di nuovo 👣 per ripartire.\n'); conState('', 'fermata'); }
   renderEditor(); updPos();
   if (CUR.L) { lesState().code = ta.value; save(); }
   clearTimeout(liveT); clearTimeout(checkT); clearTimeout(badT);
@@ -310,7 +383,7 @@ function conBlock(cls, title, body) {
 function conState(state, txt) { $('#conDot').className = 'dot ' + (state || ''); $('#conState').textContent = txt; }
 $('#btnClear').onclick = () => { conClear(); conOut.innerHTML = '<span class="con-empty">Console pulita.</span>'; };
 $('#btnStop').onclick = () => { if (RC) { RC.abort(); RC = null; $('#btnStop').disabled = true; conAdd('s', '\n■ Compilazione annullata.\n'); conState('', 'annullata'); return; } if (R) { const run = R; stopRun(); flush(run); conAdd('s', '\n■ Programma fermato da te.\n'); conState('', 'fermata'); lastRun = { ok: false, stopped: true, code: run.code, out: run.out, inputs: run.inputs, at: Date.now() }; onRunDone(); } };
-function stopRun() { if (!R) return; clearTimeout(R.timer); R = null; $('#conIn').classList.add('hidden'); $('#btnStop').disabled = true; }
+function stopRun() { if (!R) return; const run = R; clearTimeout(R.timer); R = null; $('#conIn').classList.add('hidden'); $('#btnStop').disabled = true; if (run.trace) traceEnd(run, true); }
 function runProgram(opts = {}) {
   if (isRemote()) return runRemote(opts);
   stopRun();
@@ -338,9 +411,11 @@ function runProgram(opts = {}) {
   if (lastRunFailed) { P.stats.fixes++; lastRunFailed = false; if (P.stats.fixes >= 5) giveBadge('bug'); save(); }
   conAdd('ok', '✓ Compilazione riuscita. Il programma è partito.\n');
   $('#edLive').textContent = '✓ Nessun errore'; $('#edLive').className = 'live';
-  const run = { code, out: '', inputs: [], buf: '', auto: (opts.auto || []).slice(), timer: 0, warns: [] };
+  const run = { code, out: '', inputs: [], buf: '', auto: (opts.auto || []).slice(), timer: 0, warns: [], trace: opts.trace ? { mode: opts.play ? 'play' : 'step', n: 0, prev: null, base: Object.assign({}, marks), speed: opts.speed || 900 } : null };
+  traceUI(run.trace ? 'on' : 'off');
+  if (run.trace) conAdd('s', '👣 Modalità passo passo: premi «Avanti» per eseguire una riga alla volta e guarda la memoria.\n');
   run.gen = CPP.start(c, {
-    interactive: true, limit: 3e6,
+    interactive: true, limit: run.trace ? 2e5 : 3e6, trace: !!run.trace,
     out: s => { run.out += s; run.buf += s; },
     warn: w => { run.warns.push(w); flush(run); conBlock('w', `▲ Riga ${w.line}: ${w.msg}`, w.tip ? '💡 ' + w.tip : ''); }
   });
@@ -358,6 +433,12 @@ function pump() {
       const res = run.gen.next(run.feed); run.feed = undefined;
       if (res.done) { flush(run); finishRun(run, res.value); return; }
       if (res.value && res.value.need) { flush(run); askInput(run); return; }
+      if (res.value && res.value.trace) {
+        if (!run.trace || run.trace.mode === 'end') continue;
+        flush(run); traceStep(run, res.value);
+        if (run.trace.mode === 'play') run.timer = setTimeout(pump, run.trace.speed);
+        return;
+      }
       if (run.out.length > 200000) { flush(run); stopRun(); conBlock('e', '✖ Il programma ha stampato troppo testo e l\'ho fermato', '💡 Forse un ciclo non finisce mai: controlla che la variabile del ciclo cambi a ogni giro.'); conState('err', 'fermata'); lastRun = { ok: false, stopped: true, code: run.code, out: run.out, inputs: run.inputs, at: Date.now() }; onRunDone(); return; }
       if (performance.now() - t0 > 24) break;
     }
@@ -378,6 +459,7 @@ function askInput(run) {
   announce('Il programma aspetta che tu scriva qualcosa nella console.');
 }
 function feedInput(run, v) {
+  v = fixQuotes(String(v)).replace(/[\r\n]+/g, ' ');
   conAdd('i', v + '\n');
   run.inputs.push(v);
   $('#conIn').classList.add('hidden');
@@ -391,13 +473,15 @@ function finishRun(run, code) {
   if (run.out && !run.out.endsWith('\n')) conAdd('o', '\n');
   conAdd('s', `— Programma terminato (codice ${code}) —\n`);
   conState('', 'terminato');
-  lastRun = { ok: true, code: run.code, out: run.out, inputs: run.inputs, exit: code, warns: run.warns, at: Date.now() };
+  lastRun = { ok: true, code: run.code, out: run.out, inputs: run.inputs, exit: code, warns: run.warns, at: Date.now(), traced: !!(run.trace && run.trace.n > 0) };
+  traceEnd(run);
   giveBadge('first');
   announce('Programma terminato. Output: ' + (run.out.trim().slice(0, 300) || 'nessun testo stampato'));
   onRunDone();
 }
 function runtimeError(run, e) {
   R = null; $('#btnStop').disabled = true; $('#conIn').classList.add('hidden');
+  traceEnd(run, true);
   const isR = e instanceof CPP.RErr;
   if (isR && e.line) { marks[e.line] = 'err'; renderEditor(); }
   conBlock('e', `✖ Errore durante l'esecuzione${isR && e.line ? ' alla riga ' + e.line : ''}: ${isR ? e.message : 'errore interno (' + e.message + ')'}`, isR && e.tip ? '💡 ' + e.tip : '');
@@ -408,9 +492,64 @@ function runtimeError(run, e) {
 }
 $('#btnRun').onclick = () => runProgram();
 
+/* ---------- passo passo: una riga alla volta, con la memoria in vista ---------- */
+function traceUI(state) {
+  const box = $('#trace'); if (!box) return;
+  box.classList.toggle('hidden', state === 'off');
+  $('#work').classList.toggle('tracing', state !== 'off');
+  box.classList.toggle('done', state === 'done');
+  $$('#trace .tr-ctl').forEach(b => { b.disabled = state !== 'on'; });
+  if (state === 'on') { $('#mem').innerHTML = '<p class="mem-empty">La memoria è vuota: nessuna variabile ancora creata.</p>'; $('#trInfo').textContent = 'Pronto: premi «Avanti».'; $('#trPlay').textContent = '▶ Automatico'; }
+}
+function memHTML(vars, prev) {
+  if (!vars.length) return '<p class="mem-empty">Nessuna variabile in memoria in questo punto.</p>';
+  const old = new Map((prev || []).map(v => [v.name + '|' + v.d, v.v]));
+  return vars.map(v => {
+    const ch = prev && old.has(v.name + '|' + v.d) && old.get(v.name + '|' + v.d) !== v.v;
+    const nw = prev && !old.has(v.name + '|' + v.d);
+    return `<div class="var${ch ? ' chg' : ''}${nw ? ' new' : ''}${v.init ? '' : ' uninit'}" role="listitem"><span class="vt">${esc(v.t)}</span><span class="vn">${esc(v.name)}</span><span class="vv" title="${v.init ? '' : 'Non ha ancora un valore: in C++ conterrebbe un numero casuale'}">${esc(v.v)}</span></div>`;
+  }).join('');
+}
+function traceStep(run, st) {
+  const T = run.trace; T.n++;
+  conState('wait', `passo ${T.n}`);
+  marks = Object.assign({}, T.base); if (!st.end) marks[st.line] = 'cur';
+  renderEditor();
+  // porta in vista la riga corrente
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24, top = 12 + (st.line - 1) * lh;
+  if (top < ta.scrollTop + lh || top > ta.scrollTop + ta.clientHeight - 2 * lh) ta.scrollTop = Math.max(0, top - ta.clientHeight / 3);
+  $('#mem').innerHTML = memHTML(st.vars, T.prev);
+  T.prev = st.vars;
+  const src = (ta.value.split('\n')[st.line - 1] || '').trim();
+  $('#trInfo').innerHTML = st.end ? '🏁 Fine di main: ecco la memoria alla fine.' : `Passo ${T.n} · <b>riga ${st.line}</b>${st.loop ? ' (controllo la condizione del ' + st.loop + ')' : ''}: <code>${esc(src.slice(0, 80))}</code>`;
+  if (!st.end) announce(`Riga ${st.line}: ${src}. ` + st.vars.map(v => `${v.name} vale ${v.v}`).join(', '));
+}
+function traceEnd(run, failed) {
+  if (!run || !run.trace) return;
+  marks = Object.assign({}, run.trace.base); renderEditor();
+  traceUI('done');
+  $('#trInfo').textContent = failed ? 'Il programma si è interrotto: la memoria mostra l\'ultimo stato.' : `Fatto: ${run.trace.n} passi. La memoria mostra lo stato finale.`;
+}
+function traceGo(mode) {
+  const run = R; if (!run || !run.trace) return;
+  if ($('#conIn') && !$('#conIn').classList.contains('hidden')) { toast('Prima scrivi il dato che il programma ti chiede'); $('#conInput').focus(); return; }
+  clearTimeout(run.timer);
+  if (mode === 'play' && run.trace.mode === 'play') { run.trace.mode = 'step'; $('#trPlay').textContent = '▶ Automatico'; return; }
+  run.trace.mode = mode;
+  $('#trPlay').textContent = mode === 'play' ? '⏸ Pausa' : '▶ Automatico';
+  pump();
+}
+function traceStart(opts = {}) { if (isRemote()) return; runProgram(Object.assign({ trace: true }, opts)); }
+$('#btnTrace').onclick = () => traceStart();
+$('#trNext').onclick = () => traceGo('step');
+$('#trPlay').onclick = () => traceGo('play');
+$('#trEnd').onclick = () => traceGo('end');
+
 /* ---------- esecuzione con il compilatore reale (corsi 2+) ---------- */
 let RC = null;
 const EXIT = { 139: 'Segmentation fault: il programma ha letto o scritto memoria non sua (puntatore nullo o non valido, indice fuori dai limiti, ricorsione infinita).', 134: 'Il programma è stato interrotto (abort): un assert fallito, un\'eccezione non gestita o un errore rilevato dalla libreria.', 136: 'Errore aritmetico: probabilmente una divisione intera per zero.' };
+const offlineMsg = why => why === 'offline' ? 'Sei offline: per compilare dal Corso 2 serve internet' : why === 'timeout' ? 'Il compilatore online non ha risposto in tempo' : why === 'busy' ? 'Il compilatore online è sovraccarico in questo momento' : 'Non riesco a raggiungere il compilatore online';
+const readsInput = code => /\b(cin|getline|scanf|getchar)\b/.test(code.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"/g, ''));
 async function runRemote(opts = {}) {
   stopRun(); if (RC) RC.abort();
   const code = ta.value;
@@ -431,7 +570,7 @@ async function runRemote(opts = {}) {
   conClear();
   const st = $('#edLive');
   if (r.offline) {
-    conBlock('e', '✖ Non riesco a raggiungere il compilatore online', '💡 Dal Corso 2 in poi il codice viene compilato da un vero g++ via internet. Controlla la connessione e riprova, oppure compila sul tuo computer con: g++ -std=c++23 main.cpp -o main');
+    conBlock('e', '✖ ' + offlineMsg(r.reason), '💡 Dal Corso 2 in poi il codice viene compilato da un vero g++ via internet. Il tuo codice resta nell\'editor: riprova tra poco, oppure compila sul tuo computer con: g++ -std=c++23 main.cpp -o main');
     conState('err', 'offline'); lastRun = { ok: false, offline: true, code, out: '', at: Date.now() }; onRunDone(); return;
   }
   r.warnings.slice(0, 3).forEach(w => { marks[w.line] = 'warn'; });
@@ -453,7 +592,8 @@ async function runRemote(opts = {}) {
   if (lastRunFailed) { P.stats.fixes++; lastRunFailed = false; if (P.stats.fixes >= 5) giveBadge('bug'); save(); }
   st.textContent = r.warnings.length ? `▲ ${r.warnings.length} avvisi` : '✓ Compilato senza errori'; st.className = r.warnings.length ? 'live w' : 'live';
   conAdd('ok', `✓ Compilato da ${r.provider}.${stdin.trim() ? ' Input: ' + stdin.trim().split('\n').join(' ⏎ ') : ''}\n`);
-  if (r.out) conAdd('o', r.out.endsWith('\n') ? r.out : r.out + '\n');
+  if (!stdin.trim() && readsInput(code)) conBlock('w', '▲ Il programma legge dati con cin, ma il riquadro «Input del programma» è vuoto', '💡 Scrivi i valori nel riquadro (uno per riga) e premi di nuovo ▶ Esegui: senza input cin non riceve nulla e le variabili restano senza valore.');
+  if (r.out) conAdd('o', r.out.length > 100000 ? r.out.slice(0, 100000) + '\n… (output troppo lungo, tagliato)\n' : (r.out.endsWith('\n') ? r.out : r.out + '\n'));
   if (r.err) conAdd('e', r.err.endsWith('\n') ? r.err : r.err + '\n');
   let ok = true;
   if (r.timedOut) { ok = false; conBlock('e', '✖ Il programma ci ha messo troppo ed è stato fermato', '💡 Forse un ciclo infinito, oppure aspetta un input: scrivilo nel riquadro «Input del programma».'); }
@@ -472,17 +612,37 @@ function itemsOf(L) {
   if (L._items) return L._items;
   const items = [];
   L.parts.forEach((p, pi) => {
-    items.push({ type: 'ex', t: p.t, html: p.ex, code: p.code, pi });
-    (p.steps || []).forEach(s => {
-      const o = Object.assign({ type: s.quiz ? 'quiz' : s.run ? 'run' : 'code', pi }, s);
+    items.push({ type: 'ex', t: p.t, html: p.ex, code: p.code, pi, key: L.id + ':' + pi + 'x' });
+    (p.steps || []).forEach((s, si) => {
+      const o = Object.assign({ type: s.quiz ? 'quiz' : (s.run || s.trace) ? 'run' : 'code', pi, key: L.id + ':' + pi + '.' + si }, s);
+      if (s.trace && !s.check) o.check = Q => !!(Q.last && Q.last.ok && Q.last.traced);
       if (s.run && s.expect !== undefined && !s.check) o.check = Q => !!(Q.last && Q.last.ok && norm(Q.last.out).includes(norm(s.expect)));
       items.push(o);
     });
   });
-  if (L.sfida) items.push(Object.assign({ type: 'sfida', pi: L.parts.length }, L.sfida));
+  if (L.sfida) items.push(Object.assign({ type: 'sfida', pi: L.parts.length, key: L.id + ':sfida' }, L.sfida));
   L._items = items; return items;
 }
-function lesState(L = CUR.L) { return P.les[L.id] || (P.les[L.id] = { i: 0, code: null, hint: false, solved: false, sc: null }); }
+/* Ripasso lampo: all'inizio di ogni lezione due domande delle lezioni precedenti (una della lezione
+   appena fatta e una più vecchia). Richiamare a distanza di tempo è il modo più efficace per ricordare. */
+function reviewFor(li) {
+  if (li < 1) return [];
+  // solo domande che si capiscono da sole, fuori dal contesto della loro lezione
+  const alone = q => { const t = q.q.replace(/<[^>]+>/g, ''); return !/editor|nell'esempio|questo programma|qui sopra|sopra|precedente|^\s*(e|ed|anche|invece|e se|e per)\b/i.test(t) && (q.code || !/\bil programma\b|nel ramo|perché stampa/i.test(t)); };
+  const pool = k => (k >= 0 && k < li ? itemsOf(LESSONS[k]).filter(x => x.type === 'quiz' && alone(x.quiz)) : []);
+  const pick = (arr, seed) => arr.length ? arr[seed % arr.length] : null;
+  const out = [];
+  const a = pick(pool(li - 1), li * 7 + 3);
+  if (a) out.push({ src: a, from: li - 1 });
+  for (const d of [3, 5, 2, 4, 6, 8]) { const b = pick(pool(li - d), li * 13 + d); if (b && b !== a) { out.push({ src: b, from: li - d }); break; } }
+  return out.map((r, k) => ({ type: 'quiz', review: true, quiz: r.src.quiz, pi: -1, from: r.from, key: LESSONS[li].id + ':rev' + k }));
+}
+function itemsWithReview(li) {
+  const L = LESSONS[li];
+  if (!L._rev) L._rev = reviewFor(li).concat(itemsOf(L));
+  return L._rev;
+}
+function lesState(L = CUR.L) { return P.les[L.id] || (P.les[L.id] = { i: 0, code: null, hint: false, solved: false, sc: null, v: 2 }); }
 function unlocked(li) { if (P.set.unlock || li === 0) return true; return !!P.done[LESSONS[li - 1].id] || !!P.done[LESSONS[li].id]; }
 function mkQ(code) {
   if (isRemote()) return { code, ok: true, remote: true, has: re => re.test(code), count: re => (code.match(new RegExp(re.source, 'g')) || []).length, out: () => null, last: lastRun && lastRun.at >= CUR.stepStart ? lastRun : null };
@@ -505,13 +665,14 @@ function mkQ(code) {
 function openLesson(li, opts = {}) {
   stopRun();
   const L = LESSONS[li];
-  CUR.L = L; CUR.li = li; CUR.items = itemsOf(L);
+  CUR.L = L; CUR.li = li; CUR.items = itemsWithReview(li);
   P.cur = { c: COURSE.id, li };
   try { history.replaceState(null, '', `?c=${COURSE.id}&l=${li + 1}`); } catch (e) { }
   focusStart();
   const st = lesState(L);
-  if (opts.restart || (P.done[L.id] && st.i >= CUR.items.length)) { P.les[L.id] = { i: 0, code: null, hint: false, solved: false, sc: null }; }
+  if (opts.restart || (P.done[L.id] && st.i >= CUR.items.length)) { P.les[L.id] = { i: 0, code: null, hint: false, solved: false, sc: null, v: 2 }; }
   const s = lesState(L);
+  if (s.v !== 2) { if (s.i > 0) s.i += CUR.items.length - itemsOf(L).length; s.v = 2; } // progressi salvati prima del ripasso
   CUR.i = Math.min(s.i, CUR.items.length);
   showWs();
   const firstCode = L.code !== undefined ? L.code : (L.parts[0].code || (isRemote() ? '#include <iostream>\n\nint main() {\n    \n}\n' : ''));
@@ -522,6 +683,7 @@ function openLesson(li, opts = {}) {
   CUR.stepStart = Date.now(); CUR.hintN = 0;
   conClear(); conOut.innerHTML = '<span class="con-empty">Premi ▶ Esegui per compilare e avviare il programma. Qui vedrai cosa stampa.</span>'; conState('', 'pronta');
   lastRun = null;
+  traceUI('off');
   $('#tMod').innerHTML = `<span>${MODULES[L.m].icon || ''} Corso ${courseNo()} · Modulo ${L.m + 1} · ${esc(MODULES[L.m].t)}</span><span class="min" title="Durata pensata per una sessione di attenzione di 20 minuti">⏱ ${L.min || 20} min</span>`;
   $('#stdinBox').hidden = !isRemote();
   if (isRemote()) { $('#stdin').value = ''; $('#edLive').textContent = 'g++ reale · premi ▶ Esegui per compilare'; $('#edLive').className = 'live'; }
@@ -533,7 +695,8 @@ function openLesson(li, opts = {}) {
   $('#btnNextL').disabled = li === LESSONS.length - 1 || !unlocked(li + 1);
   renderTutor(true);
   save();
-  if (!opts.noFocus) setTimeout(() => { if (isMobile()) setPane('lesson'); $('#tTitle').focus({ preventScroll: true }); }, 40);
+  if (isMobile()) setPane('lesson');
+  if (!opts.noFocus) setTimeout(() => { $('#tTitle').focus({ preventScroll: true }); }, 40);
 }
 function curItem() { return CUR.items[CUR.i]; }
 function renderTutor(scrollTo) {
@@ -557,7 +720,7 @@ function renderTutor(scrollTo) {
     }
     if (it.pi !== curPi && i < CUR.i) return;
     const done = i < CUR.i, cur = i === CUR.i;
-    const kind = it.type === 'quiz' ? 'Domanda' : it.type === 'run' ? 'Esegui e osserva' : it.type === 'sfida' ? 'Sfida finale · senza guida' : 'Esercizio guidato';
+    const kind = it.type === 'quiz' ? (it.review ? 'Ripasso lampo' : 'Domanda') : it.trace ? 'Guarda dentro il programma' : it.type === 'run' ? 'Esegui e osserva' : it.type === 'sfida' ? 'Sfida finale · senza guida' : 'Esercizio guidato';
     h += `<article class="item step ${done ? 'done' : ''} ${cur ? 'cur' : ''} ${it.type === 'quiz' ? 'quiz' : ''}" id="it${i}" tabindex="-1" aria-current="${cur ? 'step' : 'false'}">
       <div class="num" aria-hidden="true">${done ? '✓' : stepNo}</div>
       <div><div class="kind">${kind}${done ? ' · fatto' : ''}</div><div class="do">${stepHTML(it, done)}</div>
@@ -578,7 +741,8 @@ function renderTutor(scrollTo) {
 function stepHTML(it, done) {
   if (it.type === 'quiz') {
     const q = it.quiz;
-    return `<p>${q.q}</p>${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}`;
+    const from = it.review && LESSONS[it.from] ? `<p class="rev-from">🔁 Ripassiamo dalla lezione ${it.from + 1}, «${esc(LESSONS[it.from].t)}»: ricordare a distanza di tempo fissa quello che hai imparato.</p>` : '';
+    return `${from}<p>${q.q}</p>${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}`;
   }
   return it.do;
 }
@@ -596,7 +760,7 @@ function curControls(it, i) {
   h += `<div class="fb" id="fb" role="status"></div>`;
   h += `<div class="acts">`;
   if (isMobile() && it.type !== 'quiz') h += `<button class="btn sm pri" data-act="code">⌨️ Vai al codice</button>`;
-  if (it.type === 'run') h += `<button class="btn sm run" data-act="run">▶ Esegui</button>`;
+  if (it.type === 'run') h += it.trace ? `<button class="btn sm run" data-act="trace">👣 Passo passo</button>` : `<button class="btn sm run" data-act="run">▶ Esegui</button>`;
   if (it.type === 'sfida') h += `<button class="btn sm pri" data-act="verify">✔ Verifica la soluzione</button>`;
   if (it.hints && it.hints.length) h += `<button class="btn sm" data-act="hint" ${CUR.hintN >= it.hints.length ? 'disabled' : ''}>💡 Suggerimento${it.hints.length > 1 ? ` (${Math.min(CUR.hintN, it.hints.length)}/${it.hints.length})` : ''}</button>`;
   if (it.sol !== undefined || it.type === 'run') h += `<button class="btn sm ghost" data-act="solve">${it.type === 'sfida' ? '👀 Mostra la soluzione' : '🪄 Fallo per me'}</button>`;
@@ -619,6 +783,7 @@ $('#tBody').addEventListener('click', e => {
   if (a === 'hint') return showHint();
   if (a === 'solve') return solveStep();
   if (a === 'run') return runProgram();
+  if (a === 'trace') return traceStart();
   if (a === 'code') return setPane('code', true);
   if (a === 'verify') return verifySfida();
   if (a === 'ans') return answer(+b.dataset.k, b);
@@ -656,7 +821,7 @@ function stepDone(msg) {
   const el = $('#it' + i);
   const base = it.type === 'sfida' ? 30 : 10;
   const bonus = CUR.hintN === 0 && !it._solved ? (it.type === 'sfida' ? 10 : 5) : 0;
-  addXP(base + bonus, CUR.L.id + ':' + i, el);
+  addXP(base + bonus, it.key || CUR.L.id + ':' + i, el);
   if (it.type === 'sfida') { P.stats.sfide++; if (P.stats.sfide >= 5) giveBadge('sfide'); }
   fb('ok', `✅ ${msg || it.ok || 'Perfetto!'}`);
   announce('Passo completato. ' + stripTags(msg || it.ok || 'Perfetto!'));
@@ -698,6 +863,7 @@ function onRunDone() {
     }
     let ok = false; try { ok = it.check ? !!it.check(Q) : !!(Q.last && Q.last.ok); } catch (e) { ok = false; }
     if (ok) stepDone();
+    else if (it.trace && lastRun && lastRun.ok && !lastRun.traced) fb('bad', '🤔 Per questo passo usa il pulsante <b>👣 Passo passo</b> e segui il programma riga per riga fino alla fine.');
     else { let m = null; try { m = it.bad ? it.bad(Q) : null; } catch (e) { } fb('bad', '🤔 ' + (m || 'Il programma è partito, ma il risultato non è ancora quello richiesto. Rileggi la consegna.')); }
     return;
   }
@@ -721,7 +887,8 @@ function solveStep() {
   if (it.type === 'quiz') return;
   let code = typeof it.sol === 'function' ? it.sol(ta.value) : it.sol;
   if (code !== undefined && code !== null) { setCode(code); marks = {}; renderEditor(); }
-  if (it.type === 'run') { runProgram({ auto: it.inputs || [] }); return; }
+  if (it.type === 'run' && it.trace) { traceStart({ play: true, speed: 350, auto: it.inputs || [] }); return; }
+  if (it.type === 'run') { runProgram(isRemote() ? { stdin: it.stdin || '' } : { auto: it.inputs || [] }); return; }
   if (it.type === 'sfida') { setTimeout(verifySfida, 100); return; }
   setTimeout(() => tutorCheck(false), 50);
 }
@@ -732,7 +899,7 @@ function answer(k, btn) {
     $$('.opt').forEach(b => b.disabled = true);
     const first = !it._wrong;
     const el = $('#it' + CUR.i);
-    addXP(first ? 10 : 5, CUR.L.id + ':' + CUR.i, el);
+    addXP(it.review ? (first ? 5 : 2) : (first ? 10 : 5), it.key || CUR.L.id + ':' + CUR.i, el);
     fb('ok', `✅ ${first ? 'Esatto!' : 'Ora sì!'} ${q.why || ''}`);
     announce('Risposta corretta. ' + stripTags(q.why || ''));
     CUR.lock = true;
@@ -756,7 +923,7 @@ async function verifySfidaRemote(it) {
     for (const [k, t] of it.tests.entries()) {
       const r = await CPPRemote.run(code, { stdin: t.in.length ? t.in.join('\n') + '\n' : '', std: COURSE.std });
       if (curItem() !== it) return;
-      if (r.offline) { fb('bad', 'Non riesco a raggiungere il compilatore online. Controlla la connessione e riprova.'); return; }
+      if (r.offline) { fb('bad', esc(offlineMsg(r.reason)) + '. Il codice resta nell\'editor: riprova tra qualche secondo.'); return; }
       if (!r.built) {
         const e = r.compileError; marks = {}; r.errors.forEach(x => { if (x.line) marks[x.line] = 'err'; }); renderEditor();
         fb('bad', `Il programma non si compila: <b>riga ${e.line}</b> – ${esc(e.msg)}${e.tip ? '<br>💡 ' + esc(e.tip) : ''}${e.en !== e.msg ? '<br><small>g++: ' + esc(e.en) + '</small>' : ''}`);
@@ -1016,9 +1183,94 @@ $('#btnFocus').onclick = () => {
     [{ t: 'Azzera il timer', f: () => { FT.sec = 0; FT.brk = 0; FT.warned = false; renderFocus(); } }, { t: 'OK', pri: true }]);
 };
 
+
+/* ---------- dizionario: i termini del corso spiegati in parole semplici ---------- */
+const GLOSS = [
+  ['Programma', 'Elenco di istruzioni che il computer esegue in ordine, dall\'alto verso il basso.'],
+  ['Codice sorgente', 'Il testo del programma scritto in un linguaggio come il C++. Lo leggono le persone e il compilatore.'],
+  ['Compilatore', 'Il programma che controlla il codice sorgente e lo traduce in linguaggio macchina. Se trova errori, si ferma e li segnala.'],
+  ['Compilare', 'Tradurre il codice sorgente in un programma eseguibile.'],
+  ['Eseguire', 'Far partire il programma: il computer svolge le istruzioni una alla volta.'],
+  ['Console', 'Il riquadro di testo dove il programma scrive i risultati e dove l\'utente digita i dati.'],
+  ['Output', 'Quello che il programma mostra, per esempio con cout.'],
+  ['Input', 'I dati che il programma riceve, per esempio dalla tastiera con cin.'],
+  ['Istruzione', 'Un singolo comando del programma. In C++ quasi tutte finiscono con il punto e virgola ;'],
+  ['#include', 'Riga che porta nel programma una libreria di strumenti già pronti, come <iostream> per cout e cin.'],
+  ['Libreria', 'Raccolta di strumenti già scritti da altri: si includono con #include.'],
+  ['main', 'La funzione principale: il programma parte sempre dalla prima riga dentro int main() { … }.'],
+  ['Blocco', 'Gruppo di istruzioni racchiuso tra graffe { }.'],
+  ['Rientro (indentazione)', 'Lo spostamento a destra delle righe dentro un blocco. Al compilatore non serve, alle persone sì: rende chiaro cosa sta dentro cosa.'],
+  ['Commento', 'Nota per chi legge il codice, ignorata dal compilatore. Si scrive con // oppure /* … */.'],
+  ['Errore di compilazione', 'Il codice non rispetta le regole del C++ (per esempio manca un ;): il programma non parte finché non lo correggi.'],
+  ['Errore in esecuzione', 'Il programma è partito ma si blocca mentre lavora, per esempio dividendo per zero.'],
+  ['Errore logico (bug)', 'Il programma funziona ma dà un risultato sbagliato: ha fatto esattamente quello che hai scritto, non quello che intendevi.'],
+  ['Debug', 'La ricerca e correzione degli errori. Il pulsante 👣 Passo passo è uno strumento di debug.'],
+  ['Variabile', 'Una «scatola» con un nome che contiene un valore. Il valore si può leggere e cambiare.'],
+  ['Dichiarare', 'Creare una variabile indicando tipo e nome, per esempio int eta;'],
+  ['Inizializzare', 'Dare un valore a una variabile nel momento in cui la crei: int eta = 15;'],
+  ['Assegnare', 'Mettere un nuovo valore in una variabile con =, per esempio eta = 16;'],
+  ['Tipo', 'Il genere di valore che una variabile contiene: int, double, char, bool, string…'],
+  ['int', 'Tipo per i numeri interi (senza virgola): 0, 15, -3.'],
+  ['double', 'Tipo per i numeri con la virgola, che in C++ si scrive con il punto: 2.5'],
+  ['char', 'Tipo per un singolo carattere, scritto tra apici: \'A\''],
+  ['bool', 'Tipo che vale true (vero) o false (falso). cout lo stampa come 1 o 0.'],
+  ['string', 'Tipo per i testi, scritti tra virgolette: "ciao". Serve #include <string>.'],
+  ['Costante (const)', 'Una variabile il cui valore non può più cambiare dopo la dichiarazione.'],
+  ['Operatore', 'Simbolo che fa un\'operazione: + - * / % per i calcoli, == < > per i confronti, && || ! per la logica.'],
+  ['Divisione intera', 'Dividendo due int il risultato è un int: la parte decimale viene tagliata (7 / 2 vale 3).'],
+  ['Modulo (%)', 'Il resto della divisione intera: 7 % 2 vale 1. Serve per esempio a capire se un numero è pari.'],
+  ['Conversione (cast)', 'Trasformare un valore in un altro tipo, per esempio static_cast<double>(x).'],
+  ['cout', 'Lo schermo (console output). Con << gli si mandano i valori da stampare.'],
+  ['cin', 'La tastiera (console input). Con >> il valore digitato finisce in una variabile.'],
+  ['endl', 'Manda a capo, come \\n.'],
+  ['Prompt', 'Il messaggio che il programma stampa per dire all\'utente cosa scrivere, prima di cin.'],
+  ['Condizione', 'Un\'espressione vera o falsa, come eta >= 18. La usano if e i cicli.'],
+  ['if / else', 'Esegue un blocco solo se la condizione è vera (if); altrimenti un altro (else).'],
+  ['switch', 'Sceglie tra molti casi fissi di una variabile int o char. Ogni caso finisce di solito con break.'],
+  ['Ciclo', 'Un blocco che viene ripetuto più volte: while, do-while, for.'],
+  ['Iterazione (giro)', 'Una singola ripetizione del blocco di un ciclo.'],
+  ['Ciclo infinito', 'Un ciclo la cui condizione non diventa mai falsa: il programma non finisce più.'],
+  ['break', 'Esce subito dal ciclo (o dallo switch).'],
+  ['continue', 'Salta il resto del giro e passa al giro successivo del ciclo.'],
+  ['Contatore', 'Variabile che parte da 0 e aumenta di 1 ogni volta che succede qualcosa.'],
+  ['Accumulatore', 'Variabile che parte da 0 e a ogni giro aggiunge un nuovo valore (per esempio la somma).'],
+  ['Funzione', 'Un blocco di istruzioni con un nome, che si può richiamare più volte. main è una funzione.'],
+  ['Parametro', 'Un valore che una funzione riceve quando la chiami.'],
+  ['return', 'Termina la funzione e restituisce un valore a chi l\'ha chiamata.'],
+  ['Array / vector', 'Elenchi di valori dello stesso tipo, a cui si accede con un indice che parte da 0 (dal Corso 2).'],
+  ['Classe / oggetto', 'Una classe descrive un tipo di oggetto (dati + funzioni); un oggetto è un esemplare concreto (dal Corso 3).'],
+  ['Puntatore', 'Una variabile che contiene l\'indirizzo di memoria di un\'altra variabile (dal Corso 4).'],
+];
+function showGloss() {
+  const box = document.createElement('div');
+  box.innerHTML = `<label class="sr" for="gq">Cerca un termine</label><input id="gq" class="gq" type="search" placeholder="Cerca un termine (es. variabile, ciclo)…" autocomplete="off" autofocus>
+    <dl class="gloss" id="gl"></dl><p class="gl-none" id="glNone" hidden>Nessun termine trovato. Prova con un'altra parola.</p>`;
+  const fill = q => {
+    const nq = q.trim().toLowerCase();
+    const rows = GLOSS.filter(([t, d]) => !nq || (t + ' ' + d).toLowerCase().includes(nq));
+    $('#gl', box).innerHTML = rows.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join('');
+    $('#glNone', box).hidden = rows.length > 0;
+  };
+  fill('');
+  $('#gq', box).addEventListener('input', e => fill(e.target.value));
+  openDlg('Dizionario del programmatore', box);
+}
+$('#btnGloss').onclick = showGloss;
+
+/* ---------- rete di sicurezza: un errore imprevisto non deve bloccare la lezione ---------- */
+let errShown = 0;
+function softError(e) {
+  try { console.error(e); } catch (x) { }
+  if (Date.now() - errShown < 8000) return; errShown = Date.now();
+  try { CUR.lock = false; if (R) stopRun(); toast('⚠️ Qualcosa è andato storto, ma il tuo codice è salvo. Se il problema continua, ricarica la pagina.'); } catch (x) { }
+}
+addEventListener('error', e => { if (e && e.error) softError(e.error); });
+addEventListener('unhandledrejection', e => softError(e.reason));
+
 /* ---------- avvio ---------- */
 applySet(); renderXP(); renderFocus();
 document.addEventListener('keydown', e => {
+  if (e.key === 'F10' && R && R.trace) { e.preventDefault(); traceGo('step'); return; }
   if (e.key === 'F9' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !$('#ws').classList.contains('hidden') && document.activeElement !== ta && !dlg.open)) { e.preventDefault(); runProgram(); }
 });
 let wasMobile = isMobile();
@@ -1030,6 +1282,24 @@ if (params.has('l') || params.has('c')) {
   const li = Math.max(0, (+params.get('l') || 1) - 1);
   showHome(); openCourse(cid, li, { noFocus: true });
 } else showHome();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') addEventListener('load', () => {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // nuova versione pubblicata: la si propone, senza ricaricare a sorpresa mentre lo studente scrive
+    const offer = w => { if (!w || !navigator.serviceWorker.controller) return; showUpdate(() => { w.postMessage('skipWaiting'); }); };
+    if (reg.waiting) offer(reg.waiting);
+    reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
+    setInterval(() => reg.update().catch(() => { }), 30 * 60 * 1000);
+  }).catch(() => { });
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; save(); location.reload(); });
+});
+function showUpdate(go) {
+  if ($('#upd')) return;
+  const d = document.createElement('div'); d.id = 'upd'; d.className = 'upd'; d.setAttribute('role', 'status');
+  d.innerHTML = '<span>✨ È pronta una versione aggiornata del corso.</span><button class="btn sm pri">Aggiorna</button><button class="btn sm ghost" aria-label="Più tardi">✕</button>';
+  d.querySelector('.pri').onclick = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } go(); };
+  d.querySelector('.ghost').onclick = () => d.remove();
+  document.body.appendChild(d);
+}
 window.__APP = { P, CUR, COURSES, openLesson, openCourse, mkQ, solveStep, runProgram, verifySfida, curItem, answer, exDone, setPane, get lastRun() { return lastRun; } };
 })();

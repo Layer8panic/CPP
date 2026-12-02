@@ -7,9 +7,9 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "check": "node tools/build.mjs --check",
-    "test": "node tools/test-content.mjs",
+    "test": "node tools/test-c1.mjs && node tools/test-content.mjs",
     "serve": "python -m http.server 8765",
-    "all": "node tools/build.mjs && node tools/test-content.mjs"
+    "all": "node tools/build.mjs && node tools/test-c1.mjs && node tools/test-content.mjs"
   },
   "engines": { "node": ">=18" }
 }

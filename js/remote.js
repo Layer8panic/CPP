@@ -3,7 +3,18 @@
    con Wandbox come riserva. Gli errori di g++ (in inglese) vengono spiegati in italiano. */
 const CPPRemote = (() => {
   'use strict';
-  const GODBOLT = 'https://godbolt.org/api/compiler/g162/compile';
+  // Compiler Explorer cambia gli identificativi dei compilatori nel tempo: si prova dal più recente
+  // e si ricorda quello che ha funzionato (se nessuno risponde si passa a Wandbox).
+  const GB_IDS = ['g162', 'g161', 'g153', 'g152', 'g151', 'g143', 'g142'];
+  const GB_URL = id => `https://godbolt.org/api/compiler/${id}/compile`;
+  let gbId = null;
+  try { gbId = localStorage.getItem('cppacademy.gb') || null; } catch (e) { }
+  const TIMEOUT = 45000;
+  const withTimeout = (signal, ms) => {
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(new DOMException('timeout', 'TimeoutError')), ms);
+    if (signal) { if (signal.aborted) ac.abort(signal.reason); else signal.addEventListener('abort', () => ac.abort(signal.reason), { once: true }); }
+    return { signal: ac.signal, done: () => clearTimeout(t) };
+  };
   const WANDBOX = 'https://wandbox.org/api/compile.json';
   const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
   const cache = new Map();
@@ -35,6 +46,23 @@ const CPPRemote = (() => {
     [/template argument deduction\/substitution failed|could not deduce template argument/, 'Il compilatore non riesce a dedurre i tipi del template', 'Indica i tipi esplicitamente (f<int>(...)) o rendi coerenti gli argomenti.'],
     [/constraints not satisfied|required for the satisfaction/, 'Il tipo non soddisfa il concept richiesto', 'Il messaggio sotto indica quale requisito (requires) non è rispettato.'],
     [/undefined reference to/, 'Errore del linker: funzione dichiarata ma mai definita', 'Hai scritto il prototipo ma non il corpo, oppure il nome non coincide.'],
+    [/['‘]else['’] without a previous ['‘]if['’]/, 'else senza un if prima', 'Controlla di non aver messo un ; dopo la condizione dell\'if o una } di troppo.'],
+    [/break statement not within loop or switch/, 'break fuori da un ciclo o da uno switch', 'break si può usare solo dentro for, while, do o switch.'],
+    [/continue statement not within a loop/, 'continue fuori da un ciclo', 'continue si può usare solo dentro un ciclo.'],
+    [/case label .* not within a switch|case label not within/, 'case fuori da uno switch', 'case e default vanno dentro le graffe di uno switch.'],
+    [/jump to case label|crosses initialization/, 'Una variabile dichiarata dentro un case è visibile anche nei case successivi', 'Racchiudi il codice del case tra graffe { } quando dichiari variabili.'],
+    [/lvalue required as left operand of assignment/, 'A sinistra di = serve una variabile', 'Forse volevi confrontare con == invece di assegnare?'],
+    [/invalid operands of types/, 'Questi due valori non si possono combinare con questo operatore', 'Per esempio non si possono sommare due testi tra virgolette: usa std::string o <<.'],
+    [/expected initializer before/, 'Dichiarazione scritta male', 'Spesso manca un ; nella riga precedente o il tipo è sbagliato.'],
+    [/has no member named ['‘](\w+)['’]/, n => `Il membro «${n[1]}» non esiste`, 'Controlla il nome del metodo o del campo e il tipo dell\'oggetto.'],
+    [/request for member ['‘](\w+)['’] in .* which is of non-class type/, n => `«.${n[1]}» si usa solo sugli oggetti`, 'Forse è un puntatore (usa ->) oppure un tipo semplice come int.'],
+    [/no return statement in function returning non-void/, 'Manca il return', 'Una funzione che dichiara un tipo di ritorno deve restituire un valore.'],
+    [/expected ['‘]?\(['’]? before/, 'Manca una parentesi tonda (', 'Dopo if, while, for e switch servono le parentesi tonde.'],
+    [/expected declaration before ['‘]?\}['’]?/, 'Graffa } di troppo', 'Hai chiuso una graffa che non era aperta: contale con attenzione.'],
+    [/a function-definition is not allowed here/, 'Una funzione è scritta dentro un\'altra', 'Probabilmente manca la } che chiude la funzione precedente (spesso main).'],
+    [/array subscript .* is (above|below) array bounds|array index .* is past the end/, 'Indice fuori dall\'array', 'Gli indici vanno da 0 a dimensione - 1.'],
+    [/division by zero/, 'Divisione per zero', 'Il divisore vale 0: controllalo con un if prima di dividere.'],
+    [/(?:fatal error: )?([\w./]+): No such file or directory/, n => `La libreria <${n[1]}> non esiste o non è disponibile`, 'Controlla il nome dopo #include (per esempio <iostream>, <vector>, <string>).'],
     [/expected primary-expression/, 'Espressione incompleta o simbolo fuori posto', 'Controlla operatori doppi, parentesi e virgole vicino al punto indicato.'],
     [/expected unqualified-id/, 'Simbolo inatteso: il compilatore aspettava un nome', 'Spesso è una graffa } di troppo o codice fuori da una funzione.'],
     [/narrowing conversion/, 'Conversione che perde dati dentro { }', 'Con l\'inizializzazione a graffe il C++ vieta di perdere precisione: usa static_cast o il tipo giusto.'],
@@ -64,17 +92,30 @@ const CPPRemote = (() => {
     return { diags, raw: raw.join('\n') };
   }
 
-  async function godbolt(code, stdin, std, signal) {
-    const body = { source: code, lang: 'c++', allowStoreCodeDebug: false,
-      options: { userArguments: `-std=${std} -O1 -Wall -Wextra -fdiagnostics-color=never -pthread`, executeParameters: { args: [], stdin }, compilerOptions: { executorRequest: true, skipAsm: true }, filters: { execute: true }, tools: [], libraries: [] } };
-    const r = await fetch(GODBOLT, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), signal });
+  async function godboltWith(id, body, signal) {
+    const r = await fetch(GB_URL(id), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body, signal });
+    if (r.status === 404 || r.status === 400) { const e = new Error('compilatore ' + id + ' non disponibile'); e.badId = true; throw e; }
+    if (r.status === 429) { const e = new Error('troppe richieste'); e.busy = true; throw e; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
+    return r.json();
+  }
+  async function godbolt(code, stdin, std, signal) {
+    const body = JSON.stringify({ source: code, lang: 'c++', allowStoreCodeDebug: false,
+      options: { userArguments: `-std=${std} -O1 -Wall -Wextra -fdiagnostics-color=never -pthread`, executeParameters: { args: [], stdin }, compilerOptions: { executorRequest: true, skipAsm: true }, filters: { execute: true }, tools: [], libraries: [] } });
+    const ids = gbId ? [gbId, ...GB_IDS.filter(x => x !== gbId)] : GB_IDS;
+    let j = null, lastErr = null;
+    for (const id of ids) {
+      try { j = await godboltWith(id, body, signal); if (gbId !== id) { gbId = id; try { localStorage.setItem('cppacademy.gb', id); } catch (e) { } } break; }
+      catch (e) { lastErr = e; if (!e.badId) throw e; }
+    }
+    if (!j) throw lastErr || new Error('nessun compilatore');
     const b = j.buildResult || {};
     const comp = fromLines([...(b.stdout || []), ...(b.stderr || [])].map(x => x.text));
-    const out = (j.stdout || []).map(x => x.text).join('\n');
-    const err = (j.stderr || []).map(x => x.text.replace(ANSI, '')).join('\n');
-    return { built: b.code === 0, comp, out: out && (j.stdout.length ? out + '\n' : ''), err, exit: j.code, timedOut: !!j.timedOut, ran: !!j.didExecute };
+    const so = j.stdout || [];
+    const out = so.map(x => x.text).join('\n');
+    const err = (j.stderr || []).map(x => String(x.text).replace(ANSI, '')).join('\n');
+    const built = b.code === 0 || (b.code === undefined && !comp.diags.some(d => d.sev === 'error'));
+    return { built, comp, out: out && (so.length ? out + '\n' : ''), err, exit: j.code, timedOut: !!j.timedOut, ran: !!j.didExecute };
   }
 
   async function wandbox(code, stdin, std, signal) {
@@ -91,18 +132,27 @@ const CPPRemote = (() => {
   async function run(code, { stdin = '', std = 'c++23', signal } = {}) {
     const key = std + '\0' + stdin + '\0' + code;
     if (cache.has(key)) return cache.get(key);
-    let r, provider = 'Compiler Explorer · GCC 16';
-    try { r = await godbolt(code, stdin, std, signal); }
-    catch (e) {
-      if (signal && signal.aborted) throw e;
-      try { r = await wandbox(code, stdin, std, signal); provider = 'Wandbox · GCC'; }
-      catch (e2) { if (signal && signal.aborted) throw e2; return { ok: false, offline: true, out: '', err: '', warnings: [] }; }
-    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, offline: true, reason: 'offline', out: '', err: '', warnings: [], errors: [] };
+    let r, provider = 'Compiler Explorer · GCC', busy = false;
+    const T = withTimeout(signal, TIMEOUT);
+    try {
+      try { r = await godbolt(code, stdin, std, T.signal); }
+      catch (e) {
+        if (signal && signal.aborted) throw e;
+        busy = !!e.busy;
+        try { r = await wandbox(code, stdin, std, T.signal); provider = 'Wandbox · GCC'; }
+        catch (e2) {
+          if (signal && signal.aborted) throw e2;
+          const timeout = T.signal.aborted;
+          return { ok: false, offline: true, reason: timeout ? 'timeout' : busy ? 'busy' : 'unreachable', out: '', err: '', warnings: [], errors: [] };
+        }
+      }
+    } finally { T.done(); }
     const errors = r.comp.diags.filter(d => d.sev === 'error');
     const res = {
       ok: r.built && r.ran && !r.timedOut && r.exit === 0,
       built: r.built, provider,
-      compileError: r.built ? null : (errors[0] || { line: 0, col: 0, msg: 'Compilazione non riuscita', tip: '', en: r.comp.raw.slice(0, 600) }),
+      compileError: r.built ? null : (errors[0] || { line: 0, col: 0, msg: 'Compilazione non riuscita', tip: 'Leggi il messaggio completo di g++ qui sotto.', en: r.comp.raw.slice(0, 600) }),
       errors, warnings: r.comp.diags.filter(d => d.sev === 'warning'), log: r.comp.raw,
       out: r.out || '', err: r.err || '', exit: r.exit, timedOut: r.timedOut,
     };
